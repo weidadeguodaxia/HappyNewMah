@@ -41,4 +41,4 @@ python3 -m http.server 8080 --bind 127.0.0.1 --directory frontend/dist
 
 ## 许可证
 
-项目级开源许可证待维护者选定。第三方组件沿用各自的许可证。
+HappyNewMah 的原创代码和文档采用 MIT 许可证。第三方组件沿用各自的许可证。[查看 MIT 许可证全文](LICENSE)
