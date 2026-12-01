@@ -3,6 +3,7 @@
 !/.gitignore
 !/.dockerignore
 !/AGENTS.md
+!/README.md
 !/compose.yaml
 !/docker/
 !/project/
