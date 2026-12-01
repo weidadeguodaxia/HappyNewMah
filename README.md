@@ -4,6 +4,15 @@ HappyNewMah 是一个可以自己部署的多用户 Codex 工作台。服务器�
 
 想让 Codex 帮忙操作你手边的电脑时，再装个轻量级客户端。配对后，由你决定它能在这台电脑上做什么。
 
+## 在线体验
+
+不用安装，直接打开 [HappyNewMah 演示工作台](https://hnm.151051.xyz/)，用下面的账号登录：
+
+- 账号：`demo`
+- 密码：`happynewmah^`
+
+这是大家共用的账号，聊天和文件可能被其他体验者看到。请只用示例数据，不要上传私人文件、填写 API Key 或绑定自己的电脑。
+
 ![HappyNewMah 工作台：左侧选择项目和会话，右侧与 Codex 聊天](project/docs/images/codex-workspace.png)
 
 *截图中的项目名和聊天内容已替换为演示数据。*
