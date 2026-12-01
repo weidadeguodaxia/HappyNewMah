@@ -1,0 +1,15 @@
+[Unit]
+Description=HappyNewMah boot recovery for running legacy Codex environments
+Requires=docker.service happynewmah-runtime.service
+After=docker.service happynewmah-runtime.service
+PartOf=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/happynewmah-stack-start --recover-codex
+TimeoutStartSec=300
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

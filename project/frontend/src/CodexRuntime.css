@@ -1,0 +1,302 @@
+/* Runtime settings share the workspace's spacing and blue theme. */
+.workspace-ui .codex-environment-sections {
+  gap: 24px;
+}
+.workspace-ui .codex-environment-sections > .panel {
+  padding: 28px;
+}
+.workspace-ui .codex-environment-sections :is(.codex-toolbar, .panel-title) {
+  padding: 0;
+  gap: 20px;
+  align-items: flex-start;
+}
+.workspace-ui
+  .codex-environment-sections
+  :is(.codex-toolbar, .panel-title)
+  > div:first-child {
+  min-width: 0;
+  flex: 1 1 320px;
+}
+.workspace-ui .codex-environment-sections :is(.codex-toolbar, .panel-title) h2 {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  color: var(--ink);
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.workspace-ui
+  .codex-environment-sections
+  :is(.codex-toolbar, .panel-title)
+  h2
+  > svg {
+  flex: 0 0 40px;
+  width: 40px;
+  height: 40px;
+  padding: 10px;
+  border-radius: 10px;
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+.workspace-ui .codex-environment-sections :is(.codex-toolbar, .panel-title) p {
+  margin: 4px 0 0 52px;
+  max-width: 600px;
+  font-size: 12px;
+  line-height: 1.8;
+}
+.workspace-ui
+  .codex-environment-sections
+  :is(.codex-toolbar, .panel-title)
+  > .button {
+  margin-top: 2px;
+  flex-shrink: 0;
+}
+.workspace-ui .codex-runtime .heading-actions {
+  align-items: flex-end;
+  gap: 12px;
+}
+.workspace-ui .codex-status {
+  margin: 24px 0 16px;
+  padding: 14px 16px;
+}
+.runtime-details {
+  color: var(--muted);
+  font-size: 12px;
+}
+.runtime-details > summary {
+  width: fit-content;
+  padding: 6px 0;
+  cursor: pointer;
+}
+.runtime-details > summary:hover {
+  color: var(--primary);
+}
+.runtime-details > summary:focus-visible,
+.extension-provided > summary:focus-visible {
+  outline: 2px solid var(--focus-border);
+  outline-offset: 4px;
+  border-radius: 3px;
+}
+.runtime-details .codex-paths {
+  margin-top: 10px;
+}
+.runtime-details .codex-note {
+  margin: 12px 0 0;
+}
+.workspace-ui .codex-maintenance {
+  justify-content: space-between;
+  gap: 18px 24px;
+  padding: 16px 0 0;
+}
+.codex-service-actions,
+.codex-upgrade-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+  min-width: 0;
+}
+.codex-upgrade-actions label {
+  flex: 1 1 130px;
+}
+.codex-upgrade-actions select {
+  width: 210px;
+  max-width: 100%;
+}
+.workspace-ui .codex-task {
+  margin-top: 20px;
+  padding-top: 16px;
+  gap: 10px;
+}
+.workspace-ui .codex-model {
+  margin-top: 24px;
+  padding: 22px;
+}
+.workspace-ui .codex-model > h3 {
+  margin-bottom: 6px;
+}
+.workspace-ui .codex-model > p {
+  margin: 8px 0;
+}
+.workspace-ui .codex-model > .codex-actions {
+  padding: 12px 0 16px;
+  gap: 12px;
+}
+.codex-model > .codex-actions > label {
+  flex: 1 1 260px;
+}
+.workspace-ui .runtime-model-details {
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+}
+.workspace-ui .codex-environment-sections .network-summary {
+  margin: 24px 0 20px;
+  padding: 14px 16px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  gap: 10px 16px;
+}
+.workspace-ui .codex-environment-sections .network-form {
+  margin: 0 0 16px;
+  gap: 16px;
+}
+.workspace-ui .codex-environment-sections .section-note {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.8;
+}
+.workspace-ui .codex-extensions .extension-tabs {
+  width: fit-content;
+  margin: 24px 0 20px;
+  border: 1px solid var(--line);
+  background: var(--surface-subtle);
+  border-radius: 9px;
+}
+.workspace-ui .codex-extensions .extension-tabs button {
+  padding: 8px 16px;
+  font-size: 13px;
+}
+.workspace-ui .codex-extensions .extension-list,
+.extension-catalog-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.workspace-ui .codex-extensions .extension-item {
+  display: flex;
+  flex-direction: column;
+  padding: 20px;
+}
+.workspace-ui .codex-extensions .extension-item-title {
+  flex-wrap: nowrap;
+  gap: 12px;
+}
+.extension-item-title > h3 {
+  min-width: 0;
+  line-height: 1.6;
+}
+.extension-item-title > .badge {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+.extension-description {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+.workspace-ui .codex-extensions .extension-source {
+  margin: 4px 0 12px;
+  font-size: 11px;
+}
+.workspace-ui .codex-extensions .extension-actions {
+  gap: 8px;
+}
+.extension-list .extension-actions {
+  margin-top: auto;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.workspace-ui .codex-extensions .extension-remove {
+  margin-left: auto;
+  border-color: transparent;
+  color: var(--muted);
+  background: transparent;
+}
+.workspace-ui .codex-extensions .extension-catalog .extension-item {
+  margin: 0;
+}
+.extension-catalog-grid {
+  margin-top: 16px;
+}
+.extension-catalog-grid .extension-item > .button {
+  align-self: flex-start;
+  margin-top: auto;
+}
+.workspace-ui .codex-extensions .extension-add,
+.workspace-ui .codex-extensions .extension-preview {
+  padding: 22px;
+  background: var(--surface-subtle);
+}
+.workspace-ui .codex-extensions > .codex-note {
+  margin: 16px 0 0;
+  font-size: 12px;
+}
+@media (max-width: 1100px) {
+  .workspace-ui .codex-extensions .extension-list,
+  .extension-catalog-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 720px) {
+  .workspace-ui .codex-environment-sections {
+    gap: 18px;
+  }
+  .workspace-ui .codex-environment-sections > .panel {
+    padding: 20px;
+  }
+  .workspace-ui .codex-environment-sections :is(.codex-toolbar, .panel-title) {
+    gap: 16px;
+  }
+  .workspace-ui
+    .codex-environment-sections
+    :is(.codex-toolbar, .panel-title)
+    > div:first-child {
+    flex-basis: 100%;
+  }
+  .workspace-ui
+    .codex-environment-sections
+    :is(.codex-toolbar, .panel-title)
+    > .button {
+    width: 100%;
+    justify-content: center;
+  }
+  .workspace-ui .codex-runtime .heading-actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .workspace-ui .codex-runtime .heading-actions > label {
+    flex: 1;
+    min-width: 0;
+  }
+  .workspace-ui .codex-status {
+    gap: 8px 12px;
+  }
+  .codex-maintenance > div {
+    width: 100%;
+  }
+  .codex-service-actions > .button {
+    flex: 1;
+    justify-content: center;
+  }
+  .codex-upgrade-actions > label {
+    min-width: 0;
+  }
+  .codex-upgrade-actions select {
+    width: 100%;
+  }
+  .workspace-ui .codex-model {
+    padding: 16px;
+  }
+  .workspace-ui .codex-model .codex-actions > .button {
+    justify-content: center;
+  }
+  .workspace-ui .codex-extensions .extension-item,
+  .workspace-ui .codex-extensions .extension-add,
+  .workspace-ui .codex-extensions .extension-preview {
+    padding: 16px;
+  }
+  .workspace-ui .codex-extensions .extension-tabs {
+    width: 100%;
+  }
+  .extension-tabs > button {
+    flex: 1;
+  }
+  .extension-catalog-title > .button {
+    width: 100%;
+    justify-content: center;
+  }
+}

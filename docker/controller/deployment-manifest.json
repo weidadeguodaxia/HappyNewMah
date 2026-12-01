@@ -1,0 +1,62 @@
+{
+  "schema_version": 1,
+  "snapshot_version": "controller-installed-20261028T055118Z-a94257e0a1c2",
+  "created_at_utc": "20261028T055118Z",
+  "version_type": "timestamp-and-content-addressed-installed-source-snapshot",
+  "native_version": null,
+  "git_commit": null,
+  "git_note": "Neither deployment nor project directory is a Git checkout; no commit or semantic release claimed.",
+  "authoritative_source": "/usr/local/lib/happynewmah-runtime",
+  "deployment_source": "/data/HappyNewMah/docker/controller",
+  "source_set_sha256": "a94257e0a1c207eea0a6ce7605ddf2ef0496cfc5d71913d7c40028481c025428",
+  "source_set_sha256_definition": "SHA256 of UTF-8 SHA256SUMS bytes; lexicographically sorted Python filenames, two spaces before name, LF endings.",
+  "files": [
+    {
+      "path": "host_controller.py",
+      "sha256": "4ec4eb9c137c296aff7008c7cf09db52e2f1acc8177614f478da4bf7882f6bed",
+      "bytes": 62246,
+      "installed_path": "/usr/local/lib/happynewmah-runtime/host_controller.py"
+    },
+    {
+      "path": "host_model_proxy.py",
+      "sha256": "57b222dc5602dff0185b3e7fb3f7ee40744eb9de8780146580407f77b8d5c1db",
+      "bytes": 32044,
+      "installed_path": "/usr/local/lib/happynewmah-runtime/host_model_proxy.py"
+    },
+    {
+      "path": "manager_client.py",
+      "sha256": "a63c21745f22330d27d465dcb8cd5be41510367fedb4f1fcab0bf96d5963044c",
+      "bytes": 6403,
+      "installed_path": "/usr/local/lib/happynewmah-runtime/manager_client.py"
+    },
+    {
+      "path": "online_support.py",
+      "sha256": "a9f62b27b5d7e5ee3e8807b8908210b0f8bba984d79a4de8c4709f56c738b006",
+      "bytes": 4475,
+      "installed_path": "/usr/local/lib/happynewmah-runtime/online_support.py"
+    }
+  ],
+  "previous_deployment": [
+    {
+      "path": "host_controller.py",
+      "sha256": "57e4c3198d7697d0e124f5c746a18e2300411974e3f38c4fd71003158a4e3977",
+      "mode": "0o755",
+      "uid": 0,
+      "gid": 0
+    }
+  ],
+  "archive_directory": "/data/HappyNewMah/deployment-archives/controller/controller-installed-20261028T055118Z-a94257e0a1c2",
+  "project_reference": "/workspace/HappyNewMah/docs/deployment-reference/controller/controller-installed-20261028T055118Z-a94257e0a1c2",
+  "python_version": "3.11.2",
+  "pinned_user_runtime_image": "sha256:c9d590a41d51fc14078d2e186caed3293a7762bb28f59851b01ba853760faf26",
+  "model_proxy_separate_install": {
+    "path": "/usr/local/lib/happynewmah-model-proxy/host_model_proxy.py",
+    "sha256": "57b222dc5602dff0185b3e7fb3f7ee40744eb9de8780146580407f77b8d5c1db",
+    "matches_controller_module": true
+  },
+  "limits": [
+    "Captures installed files on disk, not an attestation of already-loaded process memory.",
+    "Source snapshot only; does not include service configuration, credentials, registry, database, user data or Docker image contents.",
+    "previous-deployment is pre-sync source only, not a qualified executable runtime rollback release."
+  ]
+}

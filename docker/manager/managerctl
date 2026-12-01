@@ -1,0 +1,22 @@
+#!/bin/sh
+set -eu
+if [ "$#" != 1 ]; then
+    printf '%s\n' 'Usage: managerctl status|start|stop|restart|check' >&2
+    exit 2
+fi
+case "$1" in
+    check)
+        if [ "$(id -u)" = 0 ]; then
+            exec /usr/sbin/runuser -u lion -- /usr/local/bin/run-platform.sh --check
+        fi
+        exec /usr/local/bin/run-platform.sh --check
+        ;;
+    status|start|stop|restart)
+        # Root-only Supervisor socket; never accept an arbitrary service or verb.
+        if [ "$(id -u)" = 0 ]; then
+            exec /usr/bin/supervisorctl -c /etc/supervisor/happynewmah-manager.conf "$1" platform
+        fi
+        exec /usr/bin/sudo -n /usr/bin/supervisorctl -c /etc/supervisor/happynewmah-manager.conf "$1" platform
+        ;;
+    *) printf '%s\n' 'Only platform status/start/stop/restart/check are supported; use hmc for host control.' >&2; exit 2 ;;
+esac

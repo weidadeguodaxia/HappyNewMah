@@ -1,0 +1,37 @@
+.autollm-usage .panel-title { flex-wrap: wrap; gap: 12px; }
+.autollm-usage-body { display: grid; justify-items: start; gap: 16px; padding: 0 24px 24px; }
+.autollm-usage-body > p { margin: 0; font-size: 13px; }
+.autollm-usage-body > p:not(.form-error) { color: var(--muted); }
+.autollm-usage-body small, .autollm-section-heading > span, .autollm-usage dt { color: var(--muted); font-size: 12px; }
+.autollm-usage-line, .autollm-section-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; width: 100%; }
+.autollm-usage-line > strong { overflow-wrap: anywhere; }
+.autollm-usage-line small { display: inline-block; margin-inline-start: 10px; font-weight: 400; }
+.autollm-section-heading { padding-top: 14px; border-top: 1px solid var(--line); }
+.autollm-usage :is(h3,h4,dl,dd) { margin: 0; }
+.autollm-usage :is(h3,h4) { font-size: 15px; }
+.autollm-usage select { color: var(--ink); background: var(--paper); padding: 7px 10px; border: 1px solid var(--field-border); border-radius: 6px; font: inherit; font-size: 13px; }
+.workspace-ui .autollm-section-heading select { width: auto; max-width: 100%; }
+.autollm-quota-grid, .autollm-metrics { width: 100%; display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
+.autollm-window, .autollm-reset { min-width: 0; border: 1px solid var(--line); background: var(--canvas); border-radius: 8px; padding: 14px; }
+.autollm-window dl { display: grid; gap: 8px; margin: 12px 0; }
+.autollm-window dl div, .autollm-breakdown dl div { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.autollm-usage dd { color: var(--ink); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.autollm-window dd, .autollm-breakdown dd { font-size: 13px; }
+.autollm-metrics { grid-template-columns: repeat(4,minmax(0,1fr)); }
+.autollm-metrics dd { margin-top: 4px; font-size: 17px; }
+.autollm-breakdown { width: 100%; font-size: 13px; }
+.autollm-breakdown summary { cursor: pointer; color: var(--primary); }
+.autollm-breakdown dl { display: grid; gap: 8px; margin-top: 12px; max-width: 420px; }
+.autollm-reset { width: 100%; gap: 12px; }
+.autollm-user-actions, .autollm-reset-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.autollm-dialog { width: min(670px,calc(100vw - 24px)); padding: 0; background: var(--paper); }
+.autollm-dialog-close { position: sticky; top: 0; z-index: 1; display: flex; justify-content: flex-end; padding: 6px 8px; background: var(--paper); }
+.autollm-dialog .panel { border: 0; box-shadow: none; }
+.autollm-dialog .panel-title { padding-top: 4px; }
+@media (max-width: 600px) {
+  .settings-page .settings-tabs { flex-wrap: wrap; }
+  .settings-page .settings-tabs [role="tab"] { flex: 1 1 42%; }
+  .autollm-usage-body { padding: 0 18px 18px; }
+  .autollm-quota-grid { grid-template-columns: minmax(0,1fr); }
+  .autollm-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}

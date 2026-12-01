@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+client=/usr/local/lib/happynewmah/manager_client.py
+if [ ! -r "$client" ]; then
+    printf '%s\n' 'Host-control client not installed: mount manager_client.py read-only at /usr/local/lib/happynewmah/manager_client.py.' >&2
+    exit 69
+fi
+exec /usr/local/bin/python3 "$client" "$@"

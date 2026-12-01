@@ -1,0 +1,42 @@
+# Build context: this manager/ directory. No project/home/secret payloads.
+FROM node:26.12.1-slim AS node
+FROM python:3.11-slim@sha256:158caf0e080e2cd74ef2879ed3c4e697792ee65251c8208b7afb56683c32ea6c
+ENV DEBIAN_FRONTEND=noninteractive PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
+RUN apt-get -o Acquire::Retries=3 update && apt-get install -y --no-install-recommends \
+    ca-certificates curl git openssh-client openssh-server sudo supervisor \
+    vim ripgrep fd-find jq tmux lsof dnsutils iproute2 iputils-ping \
+    build-essential libffi-dev bubblewrap procps tzdata postgresql-client \
+    && rm -rf /var/lib/apt/lists/* /etc/ssh/ssh_host_*
+COPY --from=node /usr/local/bin/node /usr/local/bin/node
+COPY --from=node /usr/local/lib/node_modules /usr/local/lib/node_modules
+RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm && \
+    ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx && \
+    test "$(node --version)" = v26.12.1 && npm --version
+RUN groupadd -g 1000 hostdata && groupadd -g 10000 projectdata && groupadd -g 3122 lion && \
+    useradd -m -u 3122 -g 3122 -G sudo,hostdata,projectdata -s /bin/bash lion && \
+    printf 'lion ALL=(ALL:ALL) NOPASSWD: ALL\n' > /etc/sudoers.d/lion && \
+    chmod 0440 /etc/sudoers.d/lion && visudo -cf /etc/sudoers.d/lion && \
+    install -d -o lion -g lion /workspace/HappyNewMah /home/lion/.local/npm /home/lion/.cache/npm && \
+    install -d /usr/local/lib/happynewmah && \
+    printf 'prefix=/home/lion/.local/npm\ncache=/home/lion/.cache/npm\n' > /home/lion/.npmrc && \
+    chown lion:lion /home/lion/.npmrc
+ENV HOME=/home/lion USER=lion LOGNAME=lion \
+    PATH=/home/lion/.local/npm/bin:/home/lion/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+    HAPPYNEWMAH_PROJECT=/workspace/HappyNewMah PLATFORM_AUTOSTART=auto
+COPY sshd_config /etc/ssh/sshd_config
+COPY lion_authorized_keys /usr/local/share/lion_authorized_keys
+COPY supervisor-manager.conf /etc/supervisor/happynewmah-manager.conf
+COPY manager-entrypoint.sh run-platform.sh managerctl hmc /usr/local/bin/
+COPY check-platform.mjs /usr/local/lib/happynewmah/check-platform.mjs
+COPY manager_client.py /usr/local/lib/happynewmah/manager_client.py
+RUN chmod 0755 /usr/local/bin/manager-entrypoint.sh /usr/local/bin/run-platform.sh /usr/local/bin/managerctl /usr/local/bin/hmc && \
+    printf 'unset HERMES_HOME\nexport PATH="$HOME/.local/npm/bin:$HOME/.local/bin:$PATH"\n' > /etc/profile.d/manager-path.sh && \
+    printf 'PATH="/home/lion/.local/npm/bin:/home/lion/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"\n' > /etc/environment && \
+    test ! -e /opt/hermes && ! command -v hermes && ! command -v hgw
+USER root
+WORKDIR /workspace/HappyNewMah
+EXPOSE 22
+# Management health only; see README for the separate platform HTTP health probe.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
+    CMD /usr/bin/supervisorctl -c /etc/supervisor/happynewmah-manager.conf status sshd | /bin/grep -q RUNNING
+ENTRYPOINT ["/usr/local/bin/manager-entrypoint.sh"]

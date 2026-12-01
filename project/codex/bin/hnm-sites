@@ -1,0 +1,335 @@
+#!/usr/bin/env python3
+"""Owner-bound HappyNewMah publishing over a fixed local Unix socket."""
+import argparse
+import json
+from pathlib import Path
+import re
+import socket
+import sys
+import time
+from uuid import UUID, uuid4
+
+SOCKET_PATH = '/run/hm-postgresql/client/site-agent.sock'
+MAX_REQUEST = 16384
+MAX_RESPONSE = 196608
+SLUG = re.compile(r'[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?')
+
+
+class CLIError(Exception):
+    def __init__(self, code, message, status=400, **details):
+        self.response = {'ok': False, 'status': status,
+                         'result': {'error': {'code': code, 'message': message}, **details}}
+        super().__init__(message)
+
+
+class Parser(argparse.ArgumentParser):
+    def error(self, message):
+        raise CLIError('CLI_USAGE', message)
+
+    def print_help(self, file=None):
+        print(json.dumps({'ok': True, 'status': 200, 'result': {'help': self.format_help()}},
+                         ensure_ascii=False), file=file or sys.stdout)
+
+
+def identity(value):
+    try:
+        result = str(UUID(value))
+        if result != value.lower():
+            raise ValueError()
+        return result
+    except (ValueError, TypeError, AttributeError):
+        raise argparse.ArgumentTypeError('必须提供规范 UUID') from None
+
+
+def positive_version(value):
+    try:
+        result = int(value)
+        if not 1 <= result <= 2**53-1:
+            raise ValueError()
+        return result
+    except ValueError:
+        raise argparse.ArgumentTypeError('版本必须是读取到的正整数') from None
+
+
+def application_port(value):
+    try:
+        result = int(value)
+        if not 1024 <= result <= 65535:
+            raise ValueError()
+        return result
+    except ValueError:
+        raise argparse.ArgumentTypeError('应用端口必须在 1024—65535 范围内') from None
+
+
+class SocketClient:
+    def __init__(self, path=SOCKET_PATH, timeout=70):
+        self.path, self.timeout = path, timeout
+
+    def request(self, action, params, *, timeout=None):
+        payload = (json.dumps({'action': action, 'params': params}, ensure_ascii=False,
+                              allow_nan=False, separators=(',', ':')) + '\n').encode()
+        if len(payload) > MAX_REQUEST:
+            raise CLIError('REQUEST_TOO_LARGE', '请求超过 16 KiB，请缩短配置内容', 413)
+        duration = self.timeout if timeout is None else min(self.timeout, timeout)
+        deadline = time.monotonic() + duration
+
+        def remaining(connection):
+            seconds = deadline - time.monotonic()
+            if seconds <= 0:
+                raise socket.timeout()
+            connection.settimeout(seconds)
+
+        try:
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
+                remaining(connection)
+                connection.connect(self.path)
+                remaining(connection)
+                connection.sendall(payload)
+                response = bytearray()
+                while b'\n' not in response:
+                    remaining(connection)
+                    chunk = connection.recv(min(65536, MAX_RESPONSE + 1 - len(response)))
+                    if not chunk:
+                        raise CLIError('INVALID_AGENT_RESPONSE', '受控入口返回了不完整响应', 502)
+                    response.extend(chunk)
+                    if len(response) > MAX_RESPONSE:
+                        raise CLIError('INVALID_AGENT_RESPONSE', '受控入口响应超出允许大小', 502)
+        except (socket.timeout, TimeoutError):
+            raise CLIError('SITE_AGENT_TIMEOUT', '请求超时，执行结果尚未确认；请先查询状态，不要自动重复提交', 504) from None
+        except OSError:
+            raise CLIError('SITE_AGENT_UNAVAILABLE', '站点受控入口暂不可用，请检查环境说明或稍后重试', 503) from None
+        try:
+            line, extra = response.split(b'\n', 1)
+            if extra.strip():
+                raise ValueError()
+            envelope = json.loads(line, parse_constant=lambda _: (_ for _ in ()).throw(ValueError()))
+            if not isinstance(envelope, dict) or type(envelope.get('ok')) is not bool:
+                raise ValueError()
+            status = envelope.get('status')
+            if type(status) is not int or not 100 <= status <= 599 or not isinstance(envelope.get('result'), dict):
+                raise ValueError()
+            if envelope['ok'] != (200 <= status < 300):
+                raise ValueError()
+        except (ValueError, UnicodeError):
+            raise CLIError('INVALID_AGENT_RESPONSE', '站点受控入口响应无法核验', 502) from None
+        if not envelope['ok']:
+            error = CLIError('SITE_AGENT_REJECTED', '站点操作被拒绝', status)
+            error.response = envelope
+            raise error
+        return envelope
+
+
+def parser():
+    root = Parser(description=__doc__)
+    commands = root.add_subparsers(dest='action', required=True, parser_class=Parser)
+    for action in ('whoami', 'list'):
+        commands.add_parser(action)
+    projects = commands.add_parser('projects')
+    projects.add_argument('--offset', type=int, default=0)
+
+    def project_argument(command):
+        command.add_argument('--project', '--project-id', '--projectUUID', dest='project_id', type=identity)
+
+    publish = commands.add_parser('publish', help='为当前项目发布域名，默认面向公网')
+    publish.add_argument('--slug', required=True)
+    publish.add_argument('--port', type=application_port, required=True)
+    publish.add_argument('--command')
+    publish.add_argument('--autostart', action=argparse.BooleanOptionalAction, default=None)
+    publish.add_argument('--request-id', type=identity)
+    project_argument(publish)
+    for action in ('status', 'update', 'enable', 'disable', 'delete', 'start', 'stop', 'restart', 'logs', 'probe', 'wait'):
+        command = commands.add_parser(action)
+        command.add_argument('--site', required=True, help='本人站点 UUID 或名称')
+        if action in ('update', 'enable', 'disable', 'delete', 'start', 'stop', 'restart'):
+            command.add_argument('--version', required=True, type=positive_version,
+                                 help='先读取当前站点版本，再显式提交；不会自动刷新版本重试')
+        if action == 'update':
+            project_argument(command)
+            command.add_argument('--slug')
+            command.add_argument('--port', type=application_port)
+            command.add_argument('--command')
+            command.add_argument('--autostart', action=argparse.BooleanOptionalAction, default=None)
+        if action == 'delete':
+            command.add_argument('--confirm', required=True, help='精确输入当前站点名称，不删除项目文件')
+        if action == 'wait':
+            command.add_argument('--timeout', type=float, default=45)
+    return root
+
+
+def result_field(response, name, kind):
+    value = response['result'].get(name)
+    if not isinstance(value, kind):
+        raise CLIError('INVALID_AGENT_RESPONSE', '受控入口缺少必要的 ' + name + ' 数据', 502)
+    return value
+
+
+def own_sites(client):
+    sites = result_field(client.request('list', {}), 'sites', list)
+    if any(not isinstance(site, dict) or not isinstance(site.get('id'), str) or
+           not isinstance(site.get('slug'), str) for site in sites):
+        raise CLIError('INVALID_AGENT_RESPONSE', '站点列表无法核验', 502)
+    return sites
+
+
+def site_identity(client, selector, *, record=False):
+    try:
+        identifier = identity(selector)
+    except argparse.ArgumentTypeError:
+        if not SLUG.fullmatch(selector):
+            raise CLIError('INVALID_SITE_NAME', '请使用本人站点 UUID 或完整站点名称') from None
+        matches = [site for site in own_sites(client) if site['slug'] == selector]
+        if len(matches) != 1:
+            raise CLIError('SITE_NOT_FOUND' if not matches else 'SITE_AMBIGUOUS',
+                           '未能唯一定位本人站点，请先 list 并使用站点 UUID', 404 if not matches else 409)
+        return matches[0]['id'], matches[0]
+    if not record:
+        return identifier, None
+    site = result_field(client.request('status', {'siteId': identifier}), 'site', dict)
+    if site.get('id') != identifier or not isinstance(site.get('slug'), str):
+        raise CLIError('INVALID_AGENT_RESPONSE', '站点归属响应无法核验', 502)
+    return identifier, site
+
+
+def current_project(client, cwd):
+    projects, offset = [], 0
+    while True:
+        result = client.request('projects', {'offset': offset})['result']
+        page = result.get('projects')
+        if not isinstance(page, list) or type(result.get('hasMore')) is not bool:
+            raise CLIError('INVALID_AGENT_RESPONSE', '项目列表无法核验', 502)
+        projects.extend(page)
+        if not result['hasMore']:
+            break
+        if not page or offset + len(page) > 10000:
+            raise CLIError('INVALID_AGENT_RESPONSE', '项目分页没有取得进展，请显式指定 --project', 502)
+        offset += len(page)
+    here = Path(cwd).resolve()
+    matches = []
+    for project in projects:
+        if not isinstance(project, dict) or not isinstance(project.get('workspace'), str) or not isinstance(project.get('id'), str):
+            raise CLIError('INVALID_AGENT_RESPONSE', '项目目录响应无法核验', 502)
+        path = Path(project['workspace'])
+        if not path.is_absolute():
+            raise CLIError('INVALID_AGENT_RESPONSE', '项目目录必须是容器内绝对路径', 502)
+        path = path.resolve()
+        if here == path or path in here.parents:
+            matches.append((len(path.parts), project['id']))
+    if not matches:
+        raise CLIError('PROJECT_NOT_MATCHED', '当前目录不属于已登记项目，请切换到项目目录或显式提供 --project UUID')
+    depth = max(item[0] for item in matches)
+    identifiers = {item[1] for item in matches if item[0] == depth}
+    if len(identifiers) != 1:
+        raise CLIError('PROJECT_AMBIGUOUS', '当前目录匹配多个项目，请显式提供 --project UUID', 409)
+    try:
+        return identity(identifiers.pop())
+    except argparse.ArgumentTypeError:
+        raise CLIError('INVALID_AGENT_RESPONSE', '项目 UUID 无法核验', 502) from None
+
+
+def validate_configuration(values):
+    if 'slug' in values and not SLUG.fullmatch(values['slug']):
+        raise CLIError('INVALID_SITE_NAME', '名称须为 1—63 位小写字母、数字或中划线，首尾须为字母或数字')
+    if 'command' in values and (len(values['command'].encode()) > 2048 or '\0' in values['command']):
+        raise CLIError('INVALID_SITE_COMMAND', '启动命令最多 2048 UTF-8 字节且不能含空字符')
+    if values.get('command') and not values['command'].strip():
+        raise CLIError('INVALID_SITE_COMMAND', '启动命令不能仅包含空白；只转发已有服务时请省略 --command')
+
+
+def publish(client, args, request_id, cwd):
+    supplied = {'slug': args.slug, 'port': args.port}
+    if args.command is not None:
+        supplied['command'] = args.command
+    if args.autostart is not None:
+        supplied['autostart'] = args.autostart
+    validate_configuration(supplied)
+    project = args.project_id or current_project(client, cwd)
+    supplied['projectId'] = project
+    existing = [site for site in own_sites(client) if site['slug'] == args.slug]
+    if existing:
+        if len(existing) != 1 or any(existing[0].get(key) != value for key, value in supplied.items()):
+            raise CLIError('SITE_NAME_CONFLICT', '本人同名站点的项目或配置不同，请选择新名称或先 status 再显式 update；未覆盖任何站点', 409)
+        return {'ok': True, 'status': 200, 'result': {'site': existing[0], 'reused': True}}
+    command = args.command if args.command is not None else ''
+    if args.autostart and not command.strip():
+        raise CLIError('INVALID_SITE_CONFIGURATION', '--autostart 需要提供非空 --command')
+    return client.request('publish', {'id': request_id, **supplied, 'command': command,
+                                      'autostart': bool(args.autostart)})
+
+
+def wait_for_public(client, site_id, duration):
+    if not 0 < duration <= 60:
+        raise CLIError('INVALID_WAIT_TIMEOUT', '--timeout 必须大于 0 且不超过 60 秒')
+    deadline, site, probe = time.monotonic() + duration, None, None
+    while time.monotonic() < deadline:
+        remaining = deadline - time.monotonic()
+        site = result_field(client.request('status', {'siteId': site_id}, timeout=remaining), 'site', dict)
+        if site.get('enabled') is False:
+            raise CLIError('SITE_DISABLED', '站点发布当前已停用；不会自动启用', 409, site=site)
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            break
+        if site.get('status') == 'running':
+            probe = result_field(client.request('probe', {'siteId': site_id}, timeout=remaining), 'probe', dict)
+            if probe.get('ok') is True and probe.get('tlsVerified') is True:
+                return {'ok': True, 'status': 200, 'result': {'site': site, 'probe': probe}}
+        remaining = deadline - time.monotonic()
+        if remaining > 0:
+            time.sleep(min(2, remaining))
+    raise CLIError('SITE_NOT_PUBLICLY_VERIFIED', '等待结束，尚未确认公网 HTTPS 可访问；未重复任何写操作',
+                   408, site=site, probe=probe)
+
+
+def execute(client, args, request_id, cwd):
+    action = args.action
+    if action in ('whoami', 'list'):
+        return client.request(action, {})
+    if action == 'projects':
+        if args.offset < 0:
+            raise CLIError('INVALID_OFFSET', '--offset 不能为负数')
+        return client.request('projects', {'offset': args.offset})
+    if action == 'publish':
+        return publish(client, args, request_id, cwd)
+    site_id, site = site_identity(client, args.site, record=action == 'delete')
+    if action == 'wait':
+        return wait_for_public(client, site_id, args.timeout)
+    parameters = {'siteId': site_id}
+    if action in ('update', 'enable', 'disable', 'delete', 'start', 'stop', 'restart'):
+        parameters['version'] = args.version
+    if action == 'update':
+        config = {key: value for key, value in {
+            'projectId': args.project_id, 'slug': args.slug, 'port': args.port,
+            'command': args.command, 'autostart': args.autostart,
+        }.items() if value is not None}
+        if not config:
+            raise CLIError('CONFIGURATION_REQUIRED', 'update 至少需要一个明确的配置字段')
+        validate_configuration(config)
+        parameters.update(config)
+    if action == 'delete' and args.confirm != site.get('slug'):
+        raise CLIError('DELETE_CONFIRMATION_REQUIRED', '--confirm 必须精确等于当前站点名称；未删除站点', 409)
+    return client.request(action, parameters)
+
+
+def main(argv=None, *, client=None, cwd=None):
+    request_id = None
+    try:
+        args = parser().parse_args(argv)
+        if args.action == 'publish':
+            request_id = args.request_id or str(uuid4())
+        response = execute(client or SocketClient(), args, request_id, cwd or Path.cwd())
+        exit_status = 0
+    except CLIError as error:
+        response, exit_status = error.response, 1
+    except KeyboardInterrupt:
+        response = CLIError('CANCELLED', '请求已中断；执行结果可能尚未确认，请先查询状态', 499).response
+        exit_status = 130
+    except Exception:
+        response = CLIError('CLI_UNAVAILABLE', '站点命令暂时无法完成；请先查询状态，不要自动重复写操作', 500).response
+        exit_status = 1
+    if request_id:
+        response = dict(response, requestId=request_id)
+    print(json.dumps(response, ensure_ascii=False, allow_nan=False), file=sys.stderr if exit_status else sys.stdout)
+    return exit_status
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

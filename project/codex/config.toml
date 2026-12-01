@@ -1,0 +1,19 @@
+# 所有用户的公共默认配置；用户 ~/.codex/config.toml 可覆盖。
+# 此目录不保存 API key、auth.json 或其他用户凭据。
+approval_policy = "on-request"
+# 隔离由每用户 Docker 容器提供；宿主未开放嵌套 user namespace。
+# 此设置只放开当前用户容器内的 Codex 工具，不增加宿主挂载或权限。
+sandbox_mode = "danger-full-access"
+
+# 工具通过本机桥使用经平台授权的出口；模型的回环连接保持直连。
+# 修改个人环境变量不能绕过代理侧的实时授权。
+[shell_environment_policy.set]
+HTTP_PROXY = "http://127.0.0.1:18890"
+HTTPS_PROXY = "http://127.0.0.1:18890"
+http_proxy = "http://127.0.0.1:18890"
+https_proxy = "http://127.0.0.1:18890"
+NO_PROXY = "localhost,127.0.0.1,::1"
+no_proxy = "localhost,127.0.0.1,::1"
+
+[analytics]
+enabled = false

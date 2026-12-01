@@ -1,0 +1,327 @@
+#!/usr/bin/env python3
+"""Operate only the current user's paired computers through a local Unix bridge."""
+import argparse
+import base64
+import hashlib
+import json
+import os
+from pathlib import Path
+import socket
+import sys
+import tempfile
+import time
+from uuid import UUID, uuid4
+
+SOCKET = '/run/hm-postgresql/client/device-agent.sock'
+MAX_REQUEST = 16384
+MAX_RESPONSE = 196608
+MAX_FILE_CHUNK = 1024 * 1024
+MAX_FILE_RESPONSE = 1536 * 1024  # Includes base64 and JSON envelope overhead.
+TERMINAL = {'succeeded', 'failed', 'cancelled', 'denied', 'interrupted'}
+
+
+class Error(Exception):
+    def __init__(self, message, code='DEVICE_TOOL_ERROR', status=400):
+        self.value = {'ok': False, 'status': status, 'result': {'error': {'code': code, 'message': message}}}
+        super().__init__(message)
+
+
+def request(action, params, *, timeout=65):
+    response_limit = MAX_FILE_RESPONSE if action == 'file.read' else MAX_RESPONSE
+    payload = (json.dumps({'action': action, 'params': params}, ensure_ascii=False,
+                          allow_nan=False, separators=(',', ':')) + '\n').encode()
+    if len(payload) > MAX_REQUEST:
+        raise Error('请求超过 16 KiB，请拆分操作')
+    try:
+        deadline = time.monotonic() + timeout
+        with socket.socket(socket.AF_UNIX) as connection:
+            connection.settimeout(timeout)
+            connection.connect(SOCKET)
+            connection.sendall(payload)
+            result = bytearray()
+            while b'\n' not in result:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0: raise TimeoutError()
+                connection.settimeout(remaining)
+                chunk = connection.recv(min(65536, response_limit + 1 - len(result)))
+                if not chunk or len(result) + len(chunk) > response_limit:
+                    raise Error('电脑工具响应不完整或超出大小限制', status=502)
+                result.extend(chunk)
+    except (OSError, TimeoutError):
+        raise Error('电脑工具连接暂不可用或结果未知，请先查询状态，不要自动重复操作', status=503) from None
+    try:
+        line, extra = result.split(b'\n', 1)
+        value = json.loads(line)
+        if (extra.strip() or not isinstance(value, dict) or type(value.get('ok')) is not bool
+                or type(value.get('status')) is not int or not isinstance(value.get('result'), dict)
+                or value['ok'] != (200 <= value['status'] < 300)):
+            raise ValueError()
+    except (ValueError, UnicodeError):
+        raise Error('电脑工具响应无法核验', status=502) from None
+    if not value['ok']:
+        error = Error('电脑操作被拒绝', status=value['status']); error.value = value
+        raise error
+    return value
+
+
+def identity(value):
+    try:
+        if str(UUID(value)) != value:
+            raise ValueError()
+    except (TypeError, ValueError):
+        raise argparse.ArgumentTypeError('请提供规范的小写 UUID') from None
+    return value
+
+
+def wait(device, task, seconds, *, started=None, initial=None):
+    # Count task-creation transport latency, not another full minute after ACK.
+    deadline = (time.monotonic() if started is None else started) + seconds
+    result = initial
+    while True:
+        if result is not None and (result['result']['task']['state'] in TERMINAL or time.monotonic() >= deadline):
+            return result
+        remaining = deadline - time.monotonic()
+        if remaining <= 0 and result is not None:
+            return result
+        try:
+            result = request('status', {'deviceId': device, 'taskId': task}, timeout=max(.001, remaining))
+        except Error as error:
+            if result is None:
+                raise
+            # Keep the known task ID and state. A failed status read cannot
+            # establish that an operation failed and must never cause replay.
+            result = dict(result, observationError=error.value['result']['error'], completed=False)
+            return result
+        if result['result']['task']['state'] in TERMINAL or time.monotonic() >= deadline:
+            return result
+        time.sleep(min(1, max(0, deadline - time.monotonic())))
+
+
+def file_request(action, params):
+    # Reads are idempotent. Respect the broker's per-owner token bucket and
+    # continue the same transfer/offset; never replay task creation this way.
+    for delay in (0.5, 1, 2, 4, 8):
+        try:
+            return request(action, params)
+        except Error as error:
+            status = error.value.get('status')
+            code = error.value.get('result', {}).get('error', {}).get('code')
+            # The broker can reject a connection before reading its request;
+            # that socket reset is reported locally as DEVICE_TOOL_ERROR/503.
+            if (status, code) not in ((429, 'DEVICE_AGENT_RATE_LIMITED'), (429, 'DEVICE_AGENT_BUSY'), (503, 'DEVICE_TOOL_ERROR')):
+                raise
+            time.sleep(delay)
+    return request(action, params)
+
+
+def save_file(transfer_id, filename):
+    response = file_request('file.meta', {'transferId': transfer_id})['result']
+    metadata = response['transfer']
+    chunk_size = response.get('readChunkSize', 65536)
+    if type(chunk_size) is not int or not 65536 <= chunk_size <= MAX_FILE_CHUNK:
+        raise Error('文件分块大小无法核验', status=502)
+    if metadata.get('status') != 'complete' or type(metadata.get('size')) is not int or not 0 <= metadata['size'] <= 2 * 1024 ** 3:
+        raise Error('文件尚未完成或大小无法核验')
+    destination = Path(filename).absolute()
+    if os.path.lexists(destination):
+        raise Error('目标已存在，请选择新文件名；不会覆盖现有文件')
+    parent = destination.parent.resolve(strict=True)
+    descriptor, temporary_name = tempfile.mkstemp(prefix='.hnm-device-', dir=parent)
+    temporary = Path(temporary_name)
+    digest = hashlib.sha256()
+    try:
+        with os.fdopen(descriptor, 'wb') as output:
+            offset = 0
+            while offset < metadata['size']:
+                if offset and chunk_size == 65536:
+                    time.sleep(0.5)  # Compatibility with a legacy 64 KiB server.
+                result = file_request('file.read', {'transferId': transfer_id, 'offset': offset,
+                                              'length': min(chunk_size, metadata['size'] - offset)})['result']
+                part = base64.b64decode(result['data'], validate=True)
+                if result.get('offset') != offset or result.get('size') != len(part) or not part or len(part) > min(chunk_size, metadata['size'] - offset):
+                    raise Error('文件分块结果无法核验')
+                output.write(part); digest.update(part); offset += len(part)
+            output.flush(); os.fsync(output.fileno())
+        if digest.hexdigest() != metadata.get('sha256'):
+            raise Error('文件 SHA-256 校验失败，未发布目标文件')
+        os.link(temporary, parent / destination.name)  # Atomic and never overwrites a racing target.
+        return {'ok': True, 'status': 200, 'result': {'transfer': metadata, 'savedPath': str(parent / destination.name), 'sha256Verified': True}}
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def helper_device(device):
+    matches = [item for item in request('list', {})['result']['devices'] if item['id'] == device]
+    if not matches or matches[0].get('revokedAt'):
+        raise Error('未找到本人有效设备', status=404)
+    item = matches[0]
+    if not item.get('online') or not item.get('enabled'):
+        raise Error('电脑离线或本机操作开关关闭', status=409)
+    return {key: item.get(key) for key in ('id', 'name', 'platform', 'clientVersion')}
+
+
+def helper_step(device, action, params, steps):
+    started = time.monotonic()
+    step = {'action': action, 'requestId': str(uuid4()), 'state': 'unknown', 'params': params}
+    steps.append(step)  # Keep the request ID even if creation returns no response.
+    try:
+        result = request('task', {'deviceId': device, 'requestId': step['requestId'],
+                                 'action': action, 'params': params}, timeout=60)
+        task = result['result']['task']
+        step.update({'taskId': task['id'], 'state': task['state']})
+        result = wait(device, task['id'], 60, started=started, initial=result)
+        task = result['result']['task']
+        step['state'] = task['state']
+        if result.get('observationError'):
+            step['observationError'] = result['observationError']
+        if task['state'] != 'succeeded':
+            raise Error(task.get('error') or '操作尚未成功完成，已停止后续步骤', code='DEVICE_HELPER_STOPPED', status=409)
+        return task.get('result')
+    except Error as error:
+        step['error'] = error.value['result']['error']
+        # A definite rejected creation did not reach the device.
+        if 'taskId' not in step and 400 <= error.value['status'] < 500:
+            step['state'] = 'rejected'
+        raise
+    except (OSError, ValueError, KeyError, TypeError):
+        error = Error('工具结果无法核验，请按原请求编号查询，勿重放', status=502)
+        step['error'] = error.value['result']['error']
+        raise error from None
+    finally:
+        step['elapsedSeconds'] = round(time.monotonic() - started, 3)
+
+
+def observe(device, filename):
+    started = time.monotonic()
+    # Refuse an existing target before creating a fresh remote screenshot.
+    destination = Path(filename).absolute()
+    if os.path.lexists(destination) or not destination.parent.is_dir():
+        raise Error('保存目标已存在或目录不可用')
+    steps = []
+    result = {'steps': steps}
+    try:
+        result['device'] = helper_device(device)
+        result['systemInfo'] = helper_step(device, 'system.info', {}, steps)
+        shot = helper_step(device, 'desktop.screenshot', {}, steps)
+        result['transferId'] = shot['transferId']
+        saved = save_file(identity(result['transferId']), filename)
+        result.update(saved['result'])
+        return {'ok': True, 'status': 200, 'result': result}
+    except Error as error:
+        result['error'] = error.value['result']['error']
+        return {'ok': False, 'status': error.value['status'], 'result': result}
+    except (OSError, ValueError, KeyError, TypeError, argparse.ArgumentTypeError):
+        result['error'] = {'code': 'DEVICE_OBSERVE_SAVE_FAILED',
+                           'message': '截图结果或保存失败；如有传输编号，请读取同一文件，不要重新截图'}
+        return {'ok': False, 'status': 502, 'result': result}
+    finally:
+        result['elapsedSeconds'] = round(time.monotonic() - started, 3)
+
+
+def move_sequence(device, points):
+    if not isinstance(points, list) or not 1 <= len(points) <= 10:
+        raise Error('移动序列须包含 1 至 10 个坐标点')
+    for point in points:
+        if not isinstance(point, dict) or set(point) != {'x', 'y'} or any(
+                type(value) is not int or not -65536 <= value <= 65536 for value in point.values()):
+            raise Error('坐标点只接受 x、y 整数，范围为 -65536 至 65536')
+    started = time.monotonic()
+    steps, cleanup = [], []
+    result = {'steps': steps, 'cleanup': cleanup, 'completedMoves': 0, 'sessionEnded': False}
+    status = 200
+    try:
+        result['device'] = helper_device(device)
+        helper_step(device, 'desktop.session.start', {}, steps)
+        for point in points:
+            helper_step(device, 'desktop.move', point, steps)
+            result['completedMoves'] += 1
+    except Error as error:
+        result['error'] = error.value['result']['error']; status = error.value['status']
+    except KeyboardInterrupt:
+        result['error'] = {'code': 'DEVICE_HELPER_INTERRUPTED', 'message': '已中断后续移动'}; status = 409
+    finally:
+        if steps and steps[0]['state'] != 'rejected':
+            last = steps[-1]
+            if last.get('taskId') and last['state'] not in TERMINAL:
+                try:
+                    cancelled = request('cancel', {'deviceId': device, 'taskId': last['taskId']})
+                    settled = wait(device, last['taskId'], 10, initial=cancelled)
+                    result['cancelledTask'] = settled['result']['task']
+                    if settled.get('observationError'):
+                        result['cancelObservationError'] = settled['observationError']
+                except Error as error:
+                    result['cancelError'] = error.value['result']['error']
+            try:
+                helper_step(device, 'desktop.session.end', {}, cleanup)
+                result['sessionEnded'] = True
+            except Error as error:
+                result['cleanupError'] = error.value['result']['error']; status = status if status != 200 else error.value['status']
+        result['elapsedSeconds'] = round(time.monotonic() - started, 3)
+    return {'ok': status == 200, 'status': status, 'result': result}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest='command', required=True)
+    for command in ('whoami', 'list'):
+        commands.add_parser(command)
+    observation = commands.add_parser('observe', help='Check device, fetch screen info, capture and verify a screenshot')
+    observation.add_argument('--device', required=True, type=identity)
+    observation.add_argument('--save', required=True)
+    movement = commands.add_parser('move-sequence', help='Run up to ten predetermined moves, stopping on failure and ending the session')
+    movement.add_argument('--device', required=True, type=identity)
+    movement.add_argument('--points', required=True, help='JSON array of x/y coordinate objects, after viewing a fresh screenshot')
+    task = commands.add_parser('task')
+    task.add_argument('--device', required=True, type=identity)
+    task.add_argument('--action', required=True)
+    task.add_argument('--params', default='{}', help='Exact operation parameters as one JSON object')
+    task.add_argument('--request-id', type=identity, default=None)
+    task.add_argument('--wait', type=int, default=60, help='Wait from request initiation; default 60 seconds, 0 returns immediately')
+    for command in ('tasks', 'status', 'cancel', 'wait'):
+        child = commands.add_parser(command)
+        child.add_argument('--device', required=True, type=identity)
+        if command != 'tasks': child.add_argument('--task', required=True, type=identity)
+        if command == 'wait': child.add_argument('--timeout', type=int, default=60)
+    file = commands.add_parser('file')
+    file.add_argument('--transfer', type=identity, required=True)
+    file.add_argument('--save')
+    args = parser.parse_args()
+    if args.command in ('whoami', 'list'):
+        return request(args.command, {})
+    if args.command == 'observe':
+        return observe(args.device, args.save)
+    if args.command == 'move-sequence':
+        try:
+            if len(args.points) > 4096:
+                raise ValueError()
+            points = json.loads(args.points, parse_constant=lambda _: (_ for _ in ()).throw(ValueError()))
+        except (ValueError, RecursionError):
+            raise Error('--points 须为不超过 4096 字符的 JSON 坐标数组') from None
+        return move_sequence(args.device, points)
+    if args.command == 'task':
+        try:
+            params = json.loads(args.params, parse_constant=lambda _: (_ for _ in ()).throw(ValueError()))
+            if not isinstance(params, dict): raise ValueError()
+        except (ValueError, UnicodeError):
+            raise Error('--params 须为 JSON 对象') from None
+        if not 0 <= args.wait <= 60: raise Error('--wait 必须为 0—60 秒')
+        started = time.monotonic()
+        result = request('task', {'deviceId': args.device, 'requestId': args.request_id or str(uuid4()), 'action': args.action, 'params': params}, timeout=60)
+        return wait(args.device, result['result']['task']['id'], args.wait, started=started, initial=result) if args.wait else result
+    if args.command == 'file':
+        return save_file(args.transfer, args.save) if args.save else file_request('file.meta', {'transferId': args.transfer})
+    if args.command == 'wait':
+        if not 0 <= args.timeout <= 60: raise Error('--timeout 必须为 0—60 秒')
+        return wait(args.device, args.task, args.timeout)
+    return request(args.command, {'deviceId': args.device, **({'taskId': args.task} if args.command != 'tasks' else {})})
+
+
+if __name__ == '__main__':
+    try:
+        value = main()
+    except Error as error:
+        value = error.value
+    except (OSError, ValueError, KeyError):
+        value = Error('文件或工具数据无法核验，操作未确认完成', status=503).value
+    print(json.dumps(value, ensure_ascii=False, default=str))
+    raise SystemExit(0 if value['ok'] else 1)

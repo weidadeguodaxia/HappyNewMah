@@ -1,0 +1,87 @@
+#!/usr/bin/env python3
+"""Read tenant-local indexes and reconcile lost Web completions before dispatch.
+
+This client never constructs a Manager (which would mark live workers orphaned)
+or replays a mutation. Recovery never requests message bodies or starts a turn.
+"""
+from contextlib import closing, suppress
+import json
+import os
+from pathlib import Path
+import sqlite3
+import sys
+import time
+
+sys.path.insert(0, '/usr/local/lib/happynewmah')
+from codex_chat_contract import validate
+from runtime_codex import rpc
+from runtime_codex_chat import RPC, TERMINAL, failure_code, workspace_path
+
+JOURNAL = 'file:/runtime/codex/web-chat.sqlite3?mode=rw'
+
+
+def reconcile(db, request, connect):
+    action = request['action']
+    sql = """SELECT r.id,r.turn,s.native,s.project,s.managed FROM runs r
+             JOIN sessions s ON s.id=r.session WHERE r.state='reconciliation_required'
+             AND r.turn IS NOT NULL AND s.native IS NOT NULL AND s.status!='deleted'"""
+    args = ()
+    if action in ('poll', 'stop'):
+        sql += ' AND r.id=?'
+        args = (request['requestId'],)
+    elif action in ('messages', 'archive', 'restore', 'delete'):
+        sql += ' AND (s.id=? OR s.native=?)'
+        args = (request['sessionId'],) * 2
+    elif action not in ('list', 'send', 'migrate_native'):
+        return
+    rows = db.execute(sql + ' ORDER BY r.created DESC LIMIT 5', args).fetchall()
+    if not rows:
+        return
+    # All calls use the local adapter's bounded RPC timeout. Avoid stacking
+    # those timeouts across pages or rows when the native process is slow.
+    deadline = time.monotonic() + 3
+    with closing(connect()) as control:
+        for key, turn, native, project, managed in rows:
+            if time.monotonic() >= deadline:
+                return
+            # A missing thread, a transport failure or a nonterminal turn is
+            # not evidence of completion. Let other sessions recover separately.
+            with suppress(Exception):
+                thread = control.call('thread/read', {'threadId': native, 'includeTurns': False})['thread']
+                if (thread['id'] != native or thread['cwd'] != workspace_path(project, managed)
+                        or thread['status']['type'] not in ('idle', 'notLoaded', 'systemError')):
+                    continue
+                cursor = None
+                for _ in range(4):
+                    if time.monotonic() >= deadline:
+                        return
+                    page = control.call('thread/turns/list', {'threadId': native, 'limit': 32,
+                        'sortDirection': 'desc', 'itemsView': 'notLoaded', 'cursor': cursor})
+                    match = next((t for t in page['data'] if t['id'] == turn), None)
+                    if match is not None:
+                        if match['status'] in TERMINAL:
+                            code = failure_code(match.get('error')) if match['status'] == 'failed' else None
+                            with db:
+                                db.execute("""UPDATE runs SET state=?,error_code=?,stopping=0
+                                    WHERE id=? AND turn=? AND state='reconciliation_required'""",
+                                    (match['status'], code, key, turn))
+                        break
+                    cursor = page.get('nextCursor')
+                    if not cursor:
+                        break
+
+
+def main():
+    request = json.loads(sys.stdin.buffer.read(65537))
+    validate(request)
+    os.umask(0o077)
+    # Never make ordinary Web reads depend on a recovery probe succeeding.
+    with suppress(Exception), closing(sqlite3.connect(JOURNAL, uri=True, timeout=.3)) as db:
+        reconcile(db, request, RPC)
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from hnm_chat_index import read
+    print(json.dumps(read(request, lambda data: rpc('chat', payload={'chat': data})), ensure_ascii=False))
+
+
+if __name__ == '__main__':
+    main()

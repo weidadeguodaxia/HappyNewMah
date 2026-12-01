@@ -1,0 +1,53 @@
+{
+  "name": "happynewmah",
+  "private": true,
+  "version": "0.3.0",
+  "description": "FastAPI control plane and React/Vite/TypeScript workspace for Codex",
+  "scripts": {
+    "dev": "vite --config frontend/vite.config.ts frontend",
+    "demo": "node demo/server.mjs",
+    "dev:app": ".venv/bin/python -m backend",
+    "start": ".venv/bin/python -m backend",
+    "db:migrate": "node scripts/migrate.mjs",
+    "admin:create": "node scripts/bootstrap-admin.mjs",
+    "check": "node scripts/check.mjs && tsc -p frontend/tsconfig.json && .venv/bin/python -m compileall -q backend",
+    "test": "node --test test/*.test.mjs",
+    "probe": "node scripts/probe-environment.mjs",
+    "build": "python3 scripts/validate.py frontend",
+    "dev:api": ".venv/bin/python -m backend",
+    "db:migrate:python": ".venv/bin/python -m backend.cli migrate",
+    "admin:create:python": ".venv/bin/python -m backend.cli admin",
+    "test:backend": ".venv/bin/python -m pytest",
+    "test:related": ".venv/bin/python scripts/validate.py related",
+    "test:api": ".venv/bin/python scripts/validate.py api",
+    "test:all": ".venv/bin/python scripts/validate.py all",
+    "check:scripts": "node scripts/check.mjs",
+    "check:frontend": "tsc -p frontend/tsconfig.json",
+    "check:release": ".venv/bin/python scripts/validate.py release",
+    "check:backend": ".venv/bin/python -m compileall -q backend",
+    "test:ui": ".venv/bin/python scripts/validate.py ui",
+    "format": "prettier --write frontend/src frontend/vite.config.ts"
+  },
+  "dependencies": {
+    "@noble/hashes": "2.0.1",
+    "lucide-react": "1.66.0",
+    "pg": "8.23.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-markdown": "^10.1.0",
+    "remark-breaks": "^4.0.0",
+    "remark-gfm": "^4.0.1"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.6",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.1.2",
+    "prettier": "3.9.10",
+    "typescript": "7.0.2",
+    "vite": "8.3.5"
+  }
+}

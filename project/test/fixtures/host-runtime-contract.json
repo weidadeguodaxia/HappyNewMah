@@ -1,0 +1,53 @@
+{
+  "source": "Deployed host controller copied by operations, 2026-10-28; actual methods executed with in-memory Docker/persistence substitutes.",
+  "controllerSha256": "4ec4eb9c137c296aff7008c7cf09db52e2f1acc8177614f478da4bf7882f6bed",
+  "profileList": {
+    "ok": true,
+    "user_id": "00000000-0000-0000-0000-000000000001",
+    "operation": "list",
+    "profiles": [
+      {
+        "name": "default",
+        "running": true,
+        "enabled": false,
+        "uncertain": true
+      }
+    ],
+    "runtime_observations": [
+      {
+        "name": "default",
+        "state": "stopped",
+        "enabled": false
+      }
+    ],
+    "runtimeIntegrationAllowed": true,
+    "network": "none",
+    "limits": {
+      "max_profiles": 5,
+      "max_named_profiles": 4,
+      "max_running": 2,
+      "max_users": 16,
+      "max_running_users": 8
+    }
+  },
+  "stoppedContainer": {
+    "ok": true,
+    "user_id": "00000000-0000-0000-0000-000000000001",
+    "container_id": "fixture-only",
+    "state": "ready",
+    "volume": "fixture-only",
+    "image": "fixture-only",
+    "container_present": true,
+    "volume_present": true,
+    "running": false,
+    "runtimeIntegrationAllowed": true,
+    "network": "none",
+    "limits": {
+      "max_profiles": 5,
+      "max_named_profiles": 4,
+      "max_running": 2,
+      "max_users": 16,
+      "max_running_users": 8
+    }
+  }
+}

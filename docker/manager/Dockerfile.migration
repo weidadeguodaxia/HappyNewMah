@@ -1,0 +1,2 @@
+FROM local/happynewmah-manager:migrated-20261101
+COPY supervisor-manager-migration.conf /etc/supervisor/happynewmah-manager.conf

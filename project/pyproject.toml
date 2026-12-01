@@ -1,0 +1,12 @@
+[project]
+name = "happynewmah"
+version = "0.3.0"
+description = "Multi-user Codex workspace with FastAPI and React"
+requires-python = ">=3.11"
+dependencies = ["fastapi", "uvicorn", "psycopg[binary,pool]", "python-dotenv", "cryptography", "websockets==15.0.1"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+markers = ["browser: requires a real Playwright browser (may also use isolated PostgreSQL)"]

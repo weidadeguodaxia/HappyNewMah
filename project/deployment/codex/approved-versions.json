@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "releaseId": "native-chat-20261108",
+  "recommendedVersion": "0.166.0",
+  "versions": [
+    {
+      "version": "0.164.0",
+      "integrity": "sha512-XLAoaWsGOT2khzl+P4FYDPTkzAr9W0VFXFaVkqlFdkM0soa1gH/4S0wSD57Ek3HHwkirAEGz2/Mwehseh+l5Mg=="
+    },
+    {
+      "version": "0.166.0",
+      "integrity": "sha512-CxDm3+D1cpbGJeHrdzINoG+3wn9BVncP4qpZaaNYkxe8iPtRJOYyCJnnPoVjWRIBvI9vPKbRoifsMSA5xDaUpw=="
+    }
+  ]
+}

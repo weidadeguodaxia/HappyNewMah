@@ -1,0 +1,10 @@
+**
+!docker/
+!docker/Dockerfile
+!docker/hermes-source.tar.gz
+!docker/entrypoint.sh
+!docker/sshd_config
+!docker/supervisord.conf
+!docker/lion_authorized_keys
+!docker/hgw.py
+!docker/Postgresql.Dockerfile

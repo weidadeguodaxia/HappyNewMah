@@ -1,0 +1,25 @@
+{
+  "manifest_version": 3,
+  "name": "HappyNewMah 当前网页",
+  "version": "0.3.0",
+  "description": "点击授权当前网页，再次点击撤销。",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAvLwzVtZ6gK5LOyCwl/DzbGNwfcGF2QiIpn4PCkNaijhl9jWMPLJzHUwzX5epqKhTz8vA+qRkQp7r1E7t/1IEghg2YtS0kcOKgNUB5CReIWwcwj9emYiBoOjbQqGjmqSbmc0qy/bM8hr9cxyyySXwhDK7ANT95+WZzYA8XIDiu/tZ3wJrqEDtKa0qu0fVxnSHEK/EAC2DFd9gTAP5RibSHcG7kD9bxfvEsV9eOPspaukYD7HzEPC21dQWfYwuPhgMmNl/Ru+dZQP6GeqNyzH6qCOD5Oix8EDArjfdDcdjuKhhZ64N1lyyypFVs8CMqFo8/03I2wcfky9Q2ZsxAetycQIDAQAB",
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "nativeMessaging"
+  ],
+  "background": {
+    "service_worker": "worker.js"
+  },
+  "action": {
+    "default_title": "授权或停止控制当前网页"
+  },
+  "commands": {
+    "_execute_action": {
+      "suggested_key": {
+        "default": "Alt+Shift+H"
+      }
+    }
+  }
+}

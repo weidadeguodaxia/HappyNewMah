@@ -1,0 +1,12 @@
+ARG BASE_IMAGE=local/happynewmah-codex-minimal:20261105
+FROM node:22.21.1-bookworm-slim@sha256:25b3eb23a00590b7499f2a2ce939322727fcce1b15fdd69754fcd09536a3ae2c AS node_runtime
+FROM ${BASE_IMAGE}
+USER root
+COPY --from=node_runtime /usr/local/bin/node /usr/local/bin/node
+COPY --from=node_runtime /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm
+RUN ln -sf ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm && ln -sf ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx && node --version && npm --version
+COPY runtime_codex.py runtime_codex_chat.py /usr/local/lib/happynewmah/
+COPY chat_contract.py /usr/local/lib/happynewmah/codex_chat_contract.py
+RUN chmod 0644 /usr/local/lib/happynewmah/runtime_codex*.py /usr/local/lib/happynewmah/codex_chat_contract.py
+LABEL happynewmah.workspaces="projects-v1" happynewmah.chat-sessions="sessions-v1"
+USER 10000:10000

@@ -1,0 +1,21 @@
+[Unit]
+Description=HappyNewMah Feishu restricted per-user TLS tunnels
+After=network-online.target happynewmah-model-proxy.service
+Wants=network-online.target
+Requires=happynewmah-model-proxy.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 -I -B /usr/local/lib/happynewmah-feishu/egress.py
+Restart=on-failure
+RestartSec=3
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+MemoryMax=192M
+TasksMax=32
+
+[Install]
+WantedBy=multi-user.target

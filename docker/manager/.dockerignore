@@ -1,0 +1,11 @@
+*
+!Dockerfile.manager
+!sshd_config
+!lion_authorized_keys
+!supervisor-manager.conf
+!manager-entrypoint.sh
+!run-platform.sh
+!check-platform.mjs
+!managerctl
+!hmc
+!manager_client.py

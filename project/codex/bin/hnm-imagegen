@@ -1,0 +1,332 @@
+#!/usr/bin/env python3
+"""Run one isolated native Responses image generation using the owner's model.
+
+No reasoning setting is sent. The main Codex turn is never replayed. The
+provider token stays in this process and the owner-bound loopback bridge.
+"""
+import argparse
+import base64
+import binascii
+import hashlib
+import http.client
+import json
+import os
+from pathlib import Path
+import sys
+import stat
+import struct
+import tempfile
+import time
+import zlib
+
+sys.path.insert(0, '/usr/local/lib/happynewmah')
+
+MAX_IMAGE = 12 * 1024 * 1024
+MAX_EVENT = 20 * 1024 * 1024
+MAX_RESPONSE = 32 * 1024 * 1024
+WORKSPACES = Path('/runtime/workspaces')
+PROOF_PATH = Path('/runtime/codex/extensions/image-capability.json')
+PROOF_TTL = 24 * 60 * 60
+SERVICE_ERROR = '生图服务或输出路径不可用，请核对后手动重试。'
+
+
+class ImageError(Exception):
+    pass
+
+
+def valid_png(data):
+    if len(data) > MAX_IMAGE or not data.startswith(b'\x89PNG\r\n\x1a\n'):
+        return False
+    offset, header, compressed = 8, None, []
+    palette = False
+    while offset + 12 <= len(data):
+        length = int.from_bytes(data[offset:offset + 4], 'big')
+        kind = data[offset + 4:offset + 8]
+        end = offset + 8 + length
+        if end + 4 > len(data) or zlib.crc32(data[offset + 4:end]) != int.from_bytes(data[end:end + 4], 'big'):
+            return False
+        content = data[offset + 8:end]
+        if header is None and kind != b'IHDR':
+            return False
+        if kind == b'IHDR':
+            if header is not None or length != 13:
+                return False
+            header = struct.unpack('>IIBBBBB', content)
+        elif kind == b'PLTE':
+            palette = 0 < length <= 768 and length % 3 == 0
+        elif kind == b'IDAT':
+            compressed.append(content)
+        elif kind == b'IEND':
+            if length or end + 4 != len(data) or not compressed:
+                return False
+            width, height, depth, color, compression, filtering, interlace = header
+            depths = {0: (1, 2, 4, 8, 16), 2: (8, 16), 3: (1, 2, 4, 8), 4: (8, 16), 6: (8, 16)}
+            if (not width or not height or width * height > 16 * 1024 * 1024
+                    or depth not in depths.get(color, ()) or compression or filtering or interlace not in (0, 1)
+                    or (color == 3 and not palette)):
+                return False
+            channels = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}[color]
+            passes = ((0, 0, 1, 1),) if not interlace else (
+                (0, 0, 8, 8), (4, 0, 8, 8), (0, 4, 4, 8), (2, 0, 4, 4),
+                (0, 2, 2, 4), (1, 0, 2, 2), (0, 1, 1, 2))
+            rows = []
+            for left, top, step_x, step_y in passes:
+                columns = max(0, (width - left + step_x - 1) // step_x)
+                count = max(0, (height - top + step_y - 1) // step_y)
+                if columns and count:
+                    rows.append(((columns * channels * depth + 7) // 8 + 1, count))
+            expected = sum(stride * count for stride, count in rows)
+            if expected > 64 * 1024 * 1024:
+                return False
+            try:
+                decoder = zlib.decompressobj()
+                pixels = decoder.decompress(b''.join(compressed), expected + 1)
+            except zlib.error:
+                return False
+            if len(pixels) != expected or not decoder.eof or decoder.unused_data or decoder.unconsumed_tail:
+                return False
+            position = 0
+            for stride, count in rows:
+                if any(pixels[position + row * stride] > 4 for row in range(count)):
+                    return False
+                position += stride * count
+            return True
+        offset = end + 4
+    return False
+
+
+def read_proof():
+    try:
+        descriptor = os.open(PROOF_PATH, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        with os.fdopen(descriptor, 'rb') as stream:
+            info = os.fstat(stream.fileno())
+            if not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid() or stat.S_IMODE(info.st_mode) != 0o600:
+                return None
+            data = stream.read(4097)
+        proof = json.loads(data) if len(data) <= 4096 else None
+        return proof if isinstance(proof, dict) else None
+    except (OSError, ValueError):
+        return None
+
+
+def clear_proof(fingerprint):
+    proof = read_proof()
+    if proof and proof.get('fingerprint') == fingerprint:
+        PROOF_PATH.unlink(missing_ok=True)
+
+
+def capability(fingerprint, checked_at):
+    return {'ok': True, 'fingerprint': fingerprint, 'checkedAt': checked_at}
+
+
+def cached_proof(fingerprint):
+    proof = read_proof()
+    if not proof or type(proof.get('checkedAt')) not in (int, float) or proof.get('ok') is not True:
+        return None
+    checked_at = proof['checkedAt']
+    if proof != capability(fingerprint, checked_at) or not checked_at <= time.time() < checked_at + PROOF_TTL:
+        return None
+    return proof
+
+
+def save_proof(fingerprint):
+    import runtime_codex_model
+    if hashlib.sha256(runtime_codex_model.raw()).hexdigest() != fingerprint:
+        raise ImageError('模型配置已变化，请重新检测生图能力。')
+    proof = capability(fingerprint, int(time.time()))
+    PROOF_PATH.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    descriptor, temporary = tempfile.mkstemp(prefix='.image-capability-', dir=PROOF_PATH.parent)
+    try:
+        with os.fdopen(descriptor, 'w') as stream:
+            json.dump(proof, stream, ensure_ascii=False)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, PROOF_PATH)
+    finally:
+        Path(temporary).unlink(missing_ok=True)
+    return proof
+
+
+def configured_model():
+    import runtime_codex_model
+    raw = runtime_codex_model.raw()
+    model = runtime_codex_model.read()
+    if not model or not raw:
+        raise ImageError('尚未应用可用的 Codex 模型。')
+    if raw != runtime_codex_model.raw():
+        raise ImageError('模型配置已变化，请重新检测生图能力。')
+    return model, hashlib.sha256(raw).hexdigest()
+
+
+def output_parent(path):
+    """Hold directory fds, reject symlinks and never overwrite existing files."""
+    if not isinstance(path, str) or not path or path.startswith('/') or '\x00' in path:
+        raise ImageError('输出路径必须是当前目录内的相对 PNG 文件路径。')
+    parts = path.split('/')
+    if len(parts) > 32 or any(not p or p in ('.', '..') or len(p.encode()) > 255 for p in parts) or not parts[-1].lower().endswith('.png'):
+        raise ImageError('输出路径必须是当前目录内的相对 PNG 文件路径。')
+    root = WORKSPACES.resolve()
+    cwd = Path.cwd().resolve()
+    if not cwd.is_relative_to(root):
+        raise ImageError('请在当前用户的工作空间目录内生成图片。')
+    fd = os.open(cwd, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        for part in parts[:-1]:
+            child = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
+            os.close(fd)
+            fd = child
+        try:
+            os.stat(parts[-1], dir_fd=fd, follow_symlinks=False)
+        except FileNotFoundError:
+            pass
+        else:
+            raise ImageError('输出文件已存在，请使用新文件名，原文件不会被覆盖。')
+        return fd, parts[-1], cwd.joinpath(*parts)
+    except BaseException:
+        os.close(fd)
+        raise
+
+
+def response_image(response):
+    """Parse bounded SSE and require both a completed image and response."""
+    buf = b''
+    total = 0
+    image = None
+    completed = False
+    while True:
+        chunk = response.read1(65536)
+        if not chunk:
+            break
+        total += len(chunk)
+        if total > MAX_RESPONSE:
+            raise ImageError('生图响应过大，已停止读取。')
+        buf += chunk
+        if len(buf) > MAX_EVENT:
+            raise ImageError('生图响应过大，已停止读取。')
+        while b'\n\n' in buf or b'\r\n\r\n' in buf:
+            normal, windows = buf.find(b'\n\n'), buf.find(b'\r\n\r\n')
+            if windows >= 0 and (normal < 0 or windows < normal):
+                frame, buf = buf[:windows], buf[windows + 4:]
+            else:
+                frame, buf = buf[:normal], buf[normal + 2:]
+            lines = [line[5:].strip() for line in frame.splitlines() if line.startswith(b'data:')]
+            if not lines or lines == [b'[DONE]']:
+                continue
+            try:
+                event = json.loads(b'\n'.join(lines))
+            except (ValueError, UnicodeError):
+                raise ImageError('生图服务返回了无法解析的响应。') from None
+            if not isinstance(event, dict):
+                raise ImageError('生图服务返回了无法解析的响应。')
+            kind = event.get('type')
+            if kind in ('response.failed', 'error'):
+                raise ImageError('图片生成失败，请检查当前模型提供商的生图能力和额度。')
+            if kind == 'response.output_item.done':
+                item = event.get('item') or {}
+                if isinstance(item, dict) and item.get('type') == 'image_generation_call':
+                    if item.get('status') != 'completed' or not isinstance(item.get('result'), str) or len(item['result']) > MAX_IMAGE * 4 // 3 + 8:
+                        raise ImageError('图片生成未完成或结果过大。')
+                    try:
+                        image = base64.b64decode(item['result'], validate=True)
+                    except (ValueError, binascii.Error):
+                        raise ImageError('图片生成结果格式无效。') from None
+            if kind == 'response.completed':
+                value = event.get('response')
+                completed = isinstance(value, dict) and value.get('status') == 'completed'
+    if not completed or image is None:
+        raise ImageError('未收到完整图片；请核对模型生图能力后再手动重试。')
+    if not valid_png(image):
+        raise ImageError('图片生成结果不是有效的 PNG 文件。')
+    return image
+
+
+def request_image(model, prompt, check=False):
+    tool = {'type': 'image_generation'}
+    if check:
+        tool.update(size='1024x1024', quality='low', output_format='png')
+    body = json.dumps({'model': model['model'], 'input': prompt, 'stream': True,
+                       'tools': [tool], 'tool_choice': {'type': 'image_generation'},
+                       'max_output_tokens': 1024}, ensure_ascii=False).encode()
+    connection = http.client.HTTPConnection('127.0.0.1', 18889, timeout=130)
+    try:
+        connection.request('POST', '/' + model['alias'] + '/v1/responses', body,
+                           {'Authorization': 'Bearer ' + model['token'], 'Content-Type': 'application/json', 'Connection': 'close'})
+        response = connection.getresponse()
+        if response.status != 200 or response.getheader('Content-Type', '').split(';')[0].lower() != 'text/event-stream':
+            raise ImageError('图片生成请求未被当前模型提供商接受。')
+        return response_image(response)
+    finally:
+        connection.close()
+
+
+def check_capability():
+    model, fingerprint = configured_model()
+    try:
+        proof = cached_proof(fingerprint)
+        if proof:
+            import runtime_codex_model
+            if hashlib.sha256(runtime_codex_model.raw()).hexdigest() != fingerprint:
+                raise ImageError('模型配置已变化，请重新检测生图能力。')
+            return {'ok': True, 'message': '当前模型的原生生图能力已验证。', 'cached': True, 'proof': proof}
+        request_image(model, 'Generate a plain white square PNG for a capability check.', check=True)
+        proof = save_proof(fingerprint)
+        return {'ok': True, 'message': '已通过真实 PNG 验证原生生图能力。', 'cached': False, 'proof': proof}
+    except Exception:
+        clear_proof(fingerprint)
+        raise
+
+
+def generate(prompt, output):
+    model, fingerprint = configured_model()
+    parent = None
+    try:
+        if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > 6000:
+            raise ImageError('图片描述须为 1 至 6000 个字符。')
+        parent, name, path = output_parent(output)
+        data = request_image(model, prompt)
+        fd = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=parent)
+        try:
+            with os.fdopen(fd, 'wb') as output_file:
+                output_file.write(data)
+                output_file.flush()
+                os.fsync(output_file.fileno())
+        except BaseException:
+            os.unlink(name, dir_fd=parent)
+            raise
+        save_proof(fingerprint)
+        return {'ok': True, 'path': str(path), 'bytes': len(data)}
+    except Exception:
+        clear_proof(fingerprint)
+        raise
+    finally:
+        if parent is not None:
+            os.close(parent)
+
+
+class ArgumentParser(argparse.ArgumentParser):
+    def error(self, message):
+        raise ImageError('请单独使用 --check，或同时提供 --prompt 和 --output。')
+
+
+def main():
+    parser = ArgumentParser(description=__doc__)
+    parser.add_argument('--check', action='store_true')
+    parser.add_argument('--prompt')
+    parser.add_argument('--output')
+    try:
+        args = parser.parse_args()
+        if (args.check and (args.prompt is not None or args.output is not None)) or (not args.check and (args.prompt is None or args.output is None)):
+            parser.error('invalid mode')
+        result = check_capability() if args.check else generate(args.prompt, args.output)
+        print(json.dumps(result, ensure_ascii=False))
+    except ImageError as error:
+        print(json.dumps({'ok': False, 'message': str(error)}, ensure_ascii=False))
+        return 1
+    except Exception:
+        print(json.dumps({'ok': False, 'message': SERVICE_ERROR}, ensure_ascii=False))
+        return 1
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

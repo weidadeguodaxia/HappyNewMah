@@ -1,0 +1,9 @@
+{
+  "name": "xyz.hnm.tab",
+  "description": "HappyNewMah authorized tab bridge",
+  "path": "/usr/lib/happynewmah-device/tab-host",
+  "type": "stdio",
+  "allowed_origins": [
+    "chrome-extension://hpiolhlefhkpcbkdlmekdepkgefajhae/"
+  ]
+}

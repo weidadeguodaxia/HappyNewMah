@@ -1,0 +1,51 @@
+[
+  {
+    "repository": "Leonxlnx/taste-skill",
+    "commit": "9b4bf937a1f69348126959c15d2f99a73e65699b",
+    "paths": [
+      "skills/taste-skill"
+    ],
+    "archiveSha256": "54c8d49c021595e636480fbeb2c53efff810a69d8477420bf033c9960161f5c4"
+  },
+  {
+    "repository": "Leonxlnx/imagegen-skills",
+    "commit": "beb16b0d0f4dae9a6f5cb04ea41e97b93a54ab8e",
+    "paths": [
+      "skills/imagegen-frontend-web",
+      "skills/imagegen-frontend-mobile"
+    ],
+    "archiveSha256": "72be1e1fb638d6b79ac821d4f8d381c3c2e58650f5b52da927045df647591d28"
+  },
+  {
+    "repository": "Leonxlnx/taste-skill-classics",
+    "commit": "5e08c9383dc4ad7fc0df70e1ac8cfa09ec356305",
+    "paths": [
+      "skills/soft-skill",
+      "skills/minimalist-skill",
+      "skills/brutalist-skill",
+      "skills/gpt-tasteskill"
+    ],
+    "archiveSha256": "e4c98fa78f9579745c4449f603d37f21209ac489f359e475ac7fdfcf41246e09"
+  },
+  {
+    "repository": "nextlevelbuilder/ui-ux-pro-max-skill",
+    "commit": "b7d5353e0130feb8c5574ef1251f8a1db1873ccb",
+    "paths": [
+      ".claude/skills/ui-ux-pro-max"
+    ],
+    "archiveSha256": "35e7a44d13d3691e1fb1db72c9b9f6045c6081d45c325f7213bccfff43c6b335"
+  },
+  {
+    "repository": "DietrichGebert/ponytail",
+    "commit": "96608e078b2d5ea607c5c3b8b5a54d1c1fba6846",
+    "paths": [
+      "skills/ponytail",
+      "skills/ponytail-audit",
+      "skills/ponytail-debt",
+      "skills/ponytail-gain",
+      "skills/ponytail-help",
+      "skills/ponytail-review"
+    ],
+    "archiveSha256": "4a89f180e1992ec551b3a54df257814b2647082c55512324eb4d4f9dd415a725"
+  }
+]

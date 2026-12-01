@@ -1,0 +1,8 @@
+ARG BASE_IMAGE=local/happynewmah-codex-minimal:20261105
+FROM ${BASE_IMAGE}
+USER root
+COPY runtime_codex.py runtime_codex_model.py runtime_codex_bridge.py runtime_codex_chat.py /usr/local/lib/happynewmah/
+COPY chat_contract.py /usr/local/lib/happynewmah/codex_chat_contract.py
+COPY codex /usr/local/lib/happynewmah/codex-launch
+RUN chmod 0644 /usr/local/lib/happynewmah/runtime_codex*.py && chmod 0755 /usr/local/lib/happynewmah/codex-launch
+USER 10000:10000

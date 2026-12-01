@@ -1,0 +1,127 @@
+#!/usr/bin/env python3
+"""Read-only file bridge, invoked as the tenant UID by the owned-container controller."""
+import base64
+import json
+import os
+from pathlib import Path
+import re
+import sqlite3
+import stat
+import sys
+
+STATE = Path('/runtime/home/.codex/state_5.sqlite')
+JOURNAL = Path('/runtime/codex/web-chat.sqlite3')
+WORKSPACES = '/runtime/workspaces'
+ROOTS = (WORKSPACES, '/tmp', '/var/tmp', '/mnt/data')
+BLOCKED = {'.git', '.ssh', '.codex', '.aws', '.azure', '.kube', '.gnupg', '.npmrc', '.pypirc', '.netrc'}
+
+
+def visible(name):
+    return name not in BLOCKED and name != '.env' and not name.startswith('.env.')
+
+
+def checked_path(value, cwd):
+    if not isinstance(value, str) or not 1 <= len(value) <= 4096 or any(ord(c) < 32 or ord(c) == 127 for c in value):
+        raise ValueError()
+    parts = value.split('/')
+    if '..' in parts or '\\' in value or not all(visible(p) for p in parts):
+        raise ValueError()
+    path = Path(value) if value.startswith('/') else Path(cwd) / value
+    if not any(path == Path(root) or Path(root) in path.parents for root in ROOTS):
+        raise ValueError()
+    return path
+
+
+def open_path(path):
+    # Walk from / using descriptors: no symlink components or check/open race.
+    fd = os.open('/', os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        parts = path.parts[1:]
+        for index, part in enumerate(parts):
+            flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+            if index < len(parts) - 1:
+                flags |= os.O_DIRECTORY
+            child = os.open(part, flags, dir_fd=fd)
+            os.close(fd)
+            fd = child
+        return fd
+    except BaseException:
+        os.close(fd)
+        raise
+
+
+def read(data):
+    if (set(data) != {'action', 'sessionId', 'path', 'start', 'length', 'revision'} or data['action'] != 'file'
+            or not isinstance(data['sessionId'], str) or not re.fullmatch(r'[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}', data['sessionId'])
+            or type(data['start']) is not int or not 0 <= data['start'] <= 2**53-1
+            or type(data['length']) is not int or not 0 <= data['length'] <= 131072
+            or not isinstance(data['revision'], str) or len(data['revision']) > 160):
+        raise ValueError()
+    db = sqlite3.connect(f'file:{JOURNAL}?mode=ro', uri=True)
+    try:
+        binding = db.execute('SELECT native,status,project,managed FROM sessions WHERE id=? OR native=?',
+                             (data['sessionId'], data['sessionId'])).fetchone()
+    finally:
+        db.close()
+    if not binding or not binding[0] or binding[1] == 'deleted':
+        return {'ok': False, 'code': 'CHAT_NOT_FOUND'}
+    db = sqlite3.connect(f'file:{STATE}?mode=ro', uri=True)
+    try:
+        row = db.execute('SELECT cwd FROM threads WHERE id=?', (binding[0],)).fetchone()
+    finally:
+        db.close()
+    if not row:
+        return {'ok': False, 'code': 'CHAT_NOT_FOUND'}
+    cwd = checked_path(row[0], '/')
+    if not cwd.is_relative_to(WORKSPACES):
+        raise ValueError()
+    expected = (Path(WORKSPACES) if binding[3] else Path(WORKSPACES)/'codex') / binding[2]
+    if cwd != expected:
+        return {'ok': False, 'code': 'CODEX_THREAD_BINDING_CHANGED'}
+    path = checked_path(data['path'], cwd)
+    fd = open_path(path)
+    try:
+        info = os.fstat(fd)
+        if stat.S_ISDIR(info.st_mode):
+            if data['length']:
+                return {'ok': False, 'code': 'CHAT_FILE_CHANGED'}
+            entries = []
+            wire_size = 0
+            with os.scandir(fd) as iterator:
+                for entry in iterator:
+                    if not visible(entry.name) or entry.is_symlink():
+                        continue
+                    if not (entry.is_file(follow_symlinks=False) or entry.is_dir(follow_symlinks=False)):
+                        continue
+                    entries.append({'name': entry.name, 'directory': entry.is_dir(follow_symlinks=False)})
+                    wire_size += len(json.dumps(entries[-1], ensure_ascii=True))
+                    if len(entries) > 500 or wire_size > 180000:
+                        return {'ok': False, 'code': 'CHAT_DIRECTORY_TOO_LARGE'}
+            return {'ok': True, 'kind': 'directory', 'path': str(path),
+                    'entries': sorted(entries, key=lambda e: (not e['directory'], e['name']))}
+        if not stat.S_ISREG(info.st_mode):
+            raise ValueError()
+        revision = f'{info.st_dev}:{info.st_ino}:{info.st_size}:{info.st_mtime_ns}:{info.st_ctime_ns}'
+        if data['length'] and data['revision'] != revision:
+            return {'ok': False, 'code': 'CHAT_FILE_CHANGED'}
+        content = os.pread(fd, data['length'], data['start']) if data['length'] else b''
+        after = os.fstat(fd)
+        if (after.st_size, after.st_mtime_ns, after.st_ctime_ns) != (info.st_size, info.st_mtime_ns, info.st_ctime_ns):
+            return {'ok': False, 'code': 'CHAT_FILE_CHANGED'}
+        return {'ok': True, 'kind': 'file', 'path': str(path), 'size': info.st_size,
+                'revision': revision, 'data': base64.b64encode(content).decode('ascii')}
+    finally:
+        os.close(fd)
+
+
+def handle(data):
+    try:
+        return read(data)
+    except FileNotFoundError:
+        return {'ok': False, 'code': 'CHAT_FILE_NOT_FOUND'}
+    except (OSError, ValueError, TypeError, KeyError, sqlite3.Error):
+        return {'ok': False, 'code': 'CHAT_FILE_FORBIDDEN'}
+
+
+if __name__ == '__main__':
+    print(json.dumps(handle(json.loads(sys.stdin.buffer.read(16385))), ensure_ascii=False))

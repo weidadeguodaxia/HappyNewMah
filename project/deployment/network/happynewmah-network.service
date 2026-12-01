@@ -1,0 +1,35 @@
+[Unit]
+Description=HappyNewMah owner-bound network proxy broker
+After=docker.service happynewmah-runtime.service happynewmah-device-agent.service
+Requires=docker.service
+Wants=happynewmah-runtime.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 -I -B /usr/local/lib/happynewmah-network/broker.py
+User=root
+Group=root
+Restart=on-failure
+RestartSec=3
+UMask=0077
+RuntimeDirectory=happynewmah-network
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=yes
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+ReadWritePaths=/opt/HappyNewMah-user-postgresql /run/happynewmah-network
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=CAP_DAC_OVERRIDE CAP_DAC_READ_SEARCH CAP_CHOWN CAP_FOWNER CAP_SYS_PTRACE
+LimitNOFILE=1024
+TasksMax=128
+MemoryMax=256M
+CPUQuota=100%
+TimeoutStopSec=10
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,2 @@
+# Exact, tested dependency versions (including browser/test tooling).
+-r requirements.lock

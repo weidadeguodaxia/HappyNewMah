@@ -1,0 +1,367 @@
+.policy-notice {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  background: #eef4ff;
+  border: 1px solid #d8e6fb;
+  padding: 15px 18px;
+  border-radius: 9px;
+  color: #5a789f;
+  font-size: 11px;
+  line-height: 1.9;
+  margin: 0 0 24px;
+}
+.policy-notice > span {
+  flex: 1;
+}
+.policy-notice strong {
+  font-weight: 600;
+  color: #345d94;
+}
+.policy-notice.warning {
+  background: #fff7ed;
+  border-color: #f1dfc8;
+  color: #94754e;
+}
+.policy-notice.warning strong {
+  color: #946d38;
+}
+.group-label {
+  background: #eaf1fc;
+  color: #5378ad;
+  border-radius: 5px;
+  padding: 5px 8px;
+  font-size: 10px;
+}
+.cell-sub {
+  display: block;
+  font-size: 10px;
+  color: #8295ae;
+  margin-top: 6px;
+}
+.warning-label {
+  display: block;
+  color: #b18042;
+  font-size: 10px;
+  margin-top: 5px;
+}
+.group-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+}
+.group-card {
+  display: flex;
+  flex-direction: column;
+  padding: 25px;
+}
+.group-card h2 {
+  font-size: 18px;
+}
+.group-description {
+  font-size: 11px;
+  color: #8294ad;
+  line-height: 1.9;
+  min-height: 42px;
+}
+.group-limit {
+  font-size: 42px;
+  font-weight: 600;
+  letter-spacing: -1px;
+  margin: 12px 0 24px;
+  color: #284e82;
+}
+.group-limit span {
+  font-size: 10px;
+  font-weight: 400;
+  letter-spacing: 0;
+  margin-left: 10px;
+  color: #8b9cb3;
+}
+.permission-summary {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px 8px;
+  padding-bottom: 23px;
+}
+.permission-summary span {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  font-size: 10px;
+  color: #6885ad;
+}
+.permission-summary svg {
+  width: 13px;
+  height: 13px;
+}
+.permission-summary .unavailable {
+  color: #a9b3c2;
+}
+.group-quota {
+  border-top: 1px solid #e6edf6;
+  padding-top: 19px;
+  font-size: 11px;
+  color: #5879a5;
+  margin-top: auto;
+}
+.group-quota small {
+  font-size: 10px;
+  color: #8a9bb1;
+  display: block;
+  line-height: 2;
+  margin-top: 8px;
+}
+.group-footer {
+  display: flex;
+  gap: 8px;
+  margin-top: 22px;
+}
+.group-footer .button:first-child {
+  flex: 1;
+}
+.form-section-title {
+  font-size: 13px;
+  margin: 25px 0 15px;
+  color: #476991;
+}
+.permission-editor {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 15px;
+}
+.permission-editor label {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  font-size: 11px;
+  color: #526f96;
+}
+.permission-editor input {
+  accent-color: #3474dc;
+  margin-top: 2px;
+}
+.permission-editor small {
+  display: block;
+  font-size: 9px;
+  color: #91a0b4;
+  margin-top: 4px;
+  line-height: 1.6;
+}
+.quota-form-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 17px;
+  margin-top: 22px;
+}
+.quota-form-grid > div {
+  padding: 15px;
+  background: #f5f8fd;
+  border: 1px solid #e3ebf6;
+  border-radius: 8px;
+}
+.quota-form-grid strong {
+  font-size: 11px;
+  color: #57749c;
+}
+.quota-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 22px;
+  margin-bottom: 22px;
+}
+.quota-card .eyebrow {
+  font-size: 9px;
+  color: #91a5c1;
+}
+.quota-card h2 {
+  font-size: 18px;
+}
+.quota-metric {
+  margin-top: 24px;
+}
+.quota-metric > div:first-child {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  font-size: 11px;
+  color: #8a9cb4;
+}
+.quota-metric strong {
+  font-size: 14px;
+  font-weight: 550;
+  color: #426ba1;
+}
+.quota-metric strong small {
+  font-weight: 400;
+  font-size: 11px;
+  color: #92a5c0;
+}
+.usage-track {
+  height: 6px;
+  background: #eaf0f9;
+  border-radius: 8px;
+  overflow: hidden;
+  margin-top: 12px;
+}
+.usage-track span {
+  display: block;
+  height: 100%;
+  background: #729de0;
+  border-radius: 8px;
+}
+.usage-track.exceeded span {
+  background: #d09750;
+}
+.quota-caption {
+  font-size: 10px;
+  color: #90a1b8;
+  line-height: 1.8;
+  margin: 21px 0 0;
+}
+.price-details {
+  font-size: 11px;
+  color: #8195b0;
+  line-height: 1.9;
+  border: 1px solid #e3ebf5;
+  border-radius: 8px;
+  margin-top: 16px;
+  padding: 17px;
+}
+.price-details summary {
+  cursor: pointer;
+  color: #5f7da6;
+}
+.price-details p {
+  margin: 12px 0 0;
+}
+.sidebar {
+  overflow-y: auto;
+}
+.sidebar-bottom {
+  padding-top: 35px;
+}
+@media (max-width: 1150px) {
+  .group-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .quota-grid {
+    gap: 15px;
+  }
+  .quota-card {
+    padding: 18px;
+  }
+  .quota-metric > div:first-child {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 7px;
+  }
+}
+@media (max-width: 760px) {
+  .group-grid,
+  .quota-grid {
+    grid-template-columns: 1fr;
+  }
+  .policy-notice {
+    flex-wrap: wrap;
+  }
+  .policy-notice > .button {
+    margin-left: 30px;
+  }
+  .group-card {
+    padding: 22px;
+  }
+  .quota-metric > div:first-child {
+    align-items: center;
+    flex-direction: row;
+  }
+  .quota-metric strong {
+    font-size: 12px;
+  }
+  .section-heading {
+    flex-wrap: wrap;
+  }
+  .section-heading > .button {
+    font-size: 10px;
+  }
+  .quota-form-grid {
+    gap: 10px;
+  }
+  .quota-form-grid > div {
+    padding: 11px;
+  }
+  .quota-card .section-heading {
+    flex-wrap: nowrap;
+  }
+}
+
+.user-usage {
+  max-width: 940px;
+}
+.usage-plan {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-bottom: 24px;
+  color: #8295ae;
+  font-size: 12px;
+}
+.user-quota-card {
+  padding: 28px;
+}
+.user-quota-card h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 550;
+}
+.user-quota-card .section-heading {
+  gap: 10px;
+  margin-bottom: 32px;
+}
+.quota-remaining {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+.quota-remaining strong {
+  font-size: 44px;
+  font-weight: 600;
+  letter-spacing: -1.5px;
+  color: #2c548c;
+}
+.quota-remaining > span {
+  color: #879bb7;
+  font-size: 13px;
+}
+.user-quota-card .usage-track {
+  height: 8px;
+}
+.user-quota-card .usage-track span {
+  background: #3474dc;
+}
+.user-quota-card.low .usage-track span {
+  background: #c38a45;
+}
+.user-quota-card.low .quota-remaining strong {
+  color: #a36e31;
+}
+.quota-unlimited {
+  font-size: 12px;
+  color: #7c93b1;
+  padding: 5px 0;
+}
+.usage-demo-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+@media (max-width: 760px) {
+  .user-quota-card {
+    padding: 23px;
+  }
+}
