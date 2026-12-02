@@ -52,6 +52,18 @@ python3 -m http.server 8080 --bind 127.0.0.1 --directory frontend/dist
 - 想弄清楚什么会保留下来，可以看[项目与会话](project/docs/workspaces-and-projects.md)和[聊天里的文件](project/docs/chat-files.md)。
 - 准备动手改代码，可以看[开发与测试流程](project/docs/development-workflow.md)。
 
+### 自建服务器需要什么配置？
+
+如果模型推理走 AutoLLM 或外部 API，工作台服务器不需要 GPU。选配置主要看高峰时有多少任务同时编译代码、跑测试或启动浏览器，而不是看注册账号数。
+
+| 使用场景 | CPU | 内存 | SSD 数据盘 |
+| --- | ---: | ---: | ---: |
+| 单人试用，偶尔跑小项目和测试 | 4 vCPU | 8 GB | 100 GB |
+| 小团队日常开发，约 2–4 个任务同时改代码或跑轻量测试 | 8 vCPU | 32 GB | 200 GB |
+| 多人经常同时编译、跑浏览器测试，还要常驻预览站点 | 16 vCPU | 64 GB | 500 GB 起 |
+
+这些是单机部署正式服务的起步估算，不是压测得出的并发上限，也不适用于本地模型推理。数据盘要给 Docker 镜像、用户项目及其依赖、数据库留出增长空间。
+
 ## 许可证
 
 HappyNewMah 的原创代码和文档采用 MIT 许可证。第三方组件沿用各自的许可证。[查看 MIT 许可证全文](LICENSE)
